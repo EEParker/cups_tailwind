@@ -68,7 +68,6 @@ fi
 # 2. Stage to cache
 say "Staging cups_tailwind → $CACHE"
 sync_dir "$HERE/templates" "$CACHE/templates"
-sync_dir "$HERE/doc-root"  "$CACHE/doc-root"
 
 # 3. Install reapply helper (also rsync-or-cp aware)
 say "Installing /usr/local/sbin/cups-tailwind-apply"
@@ -96,7 +95,7 @@ sync_dir() {
   fi
 }
 sync_dir "$SRC/templates" "$DST/templates"
-sync_dir "$SRC/doc-root"  "$DST/doc-root"
+sync_dir "$SRC/doc-root"  "$DST/doc"
 echo "cups-tailwind: applied $(date -Is)"
 APPLY
 chmod 0755 /usr/local/sbin/cups-tailwind-apply
@@ -111,9 +110,25 @@ DPkg::Post-Invoke {
 };
 HOOK
 else
-  warn "No apt detected — skipping post-invoke hook."
-  warn "  After future cups package upgrades on this system, re-run:"
-  warn "    sudo bash install.sh   # or: sudo /usr/local/sbin/cups-tailwind-apply"
+  if [ -f "/etc/arch-release" ]; then
+      cat > /etc/pacman.d/hooks/99-cups-tailwind.hook <<'HOOK'
+// Reapply cups_tailwind theme after any cups package upgrade.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = cups*
+[Action]
+Description = Reload Cups Tailwind Theme...
+Depends = cups
+When = PreTransaction
+Exec =  /usr/local/sbin/cups-tailwind-apply
+AbortOnFail
+HOOK
+  else 
+      warn "No apt detected — skipping post-invoke hook."
+      warn "  After future cups package upgrades on this system, re-run:"
+      warn "    sudo bash install.sh   # or: sudo /usr/local/sbin/cups-tailwind-apply"
+  fi 
 fi
 
 # 5. Apply now
@@ -130,7 +145,7 @@ else
 fi
 
 if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q ':631 '; then
-  say "Done. Open http://$(hostname -I 2>/dev/null | awk '{print $1}'):631/"
+  say "Done. Open http://$(hostname 2>/dev/null | awk '{print $1}'):631/"
 else
   say "Done. cups should be listening on :631."
 fi
